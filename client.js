@@ -7,6 +7,38 @@ window.__ModuleLoader__.load({
 
     const NS = 'dsh-fold-delete';
     const STORAGE_KEY = 'dsh-fold-delete';
+    const VERSION = '1.3.0';
+    const REPO = 'KunKun24/dsh-fold-delete';
+
+    function compareVersions(a, b) {
+      const pa = String(a || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      const pb = String(b || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      for (let i = 0; i < 3; i += 1) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d) return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+
+    /** 面板打开时比对 GitHub 最新 Release；失败静默，不阻塞渲染。 */
+    function checkUpdate(onNewer) {
+      const key = 'dsh-update:' + REPO;
+      try {
+        const cached = JSON.parse(window.localStorage.getItem(key) || 'null');
+        if (cached && Date.now() - cached.at < 6 * 3600 * 1000) {
+          if (cached.latest && compareVersions(cached.latest, VERSION) > 0) onNewer(cached.latest);
+          return;
+        }
+      } catch (error) { /* ignore */ }
+      fetch('https://api.github.com/repos/' + REPO + '/releases/latest', {
+        headers: { accept: 'application/vnd.github+json' },
+      }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        const tag = String((d && d.tag_name) || '').replace(/^v/, '');
+        if (!tag) return;
+        try { window.localStorage.setItem(key, JSON.stringify({ at: Date.now(), latest: tag })); } catch (e) {}
+        if (compareVersions(tag, VERSION) > 0) onNewer(tag);
+      }).catch(() => { /* silent */ });
+    }
     const MIN_COUNT = 5;
     const MAX_COUNT = 200;
     const DEFAULT_COUNT = 20;
@@ -256,6 +288,16 @@ window.__ModuleLoader__.load({
           pillButton('展开 ' + batch + ' 条', '再多显示 ' + batch + ' 条更早的消息', () => {
             revealed += settings.foldCount;
             applyFold();
+          }),
+        );
+        el.appendChild(
+          pillButton('跳到最新', '直接滚到对话末尾', () => {
+            try {
+              const root = document.querySelector('[data-message-scroll], main');
+              if (root) root.scrollTop = root.scrollHeight;
+              const composer = document.querySelector('textarea, [contenteditable="true"]');
+              if (composer && composer.focus) composer.focus({ preventScroll: true });
+            } catch (error) { /* ignore */ }
           }),
         );
         el.appendChild(
@@ -714,6 +756,22 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function UpdateBadge() {
+      const [latest, setLatest] = useState('');
+      useEffect(() => { checkUpdate(setLatest); }, []);
+      if (!latest) return null;
+      return h('a', {
+        href: 'https://github.com/' + REPO + '/releases/latest',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        style: {
+          display: 'inline-block', marginTop: 8, fontSize: 11.5, padding: '2px 8px',
+          borderRadius: 999, textDecoration: 'none', color: '#1a7f37',
+          background: 'rgba(46,160,67,.12)', border: '1px solid rgba(46,160,67,.3)',
+        },
+      }, 'v' + latest + ' 可用');
+    }
+
     function Panel() {
       const [view, setView] = useState(() => Object.assign({}, settings));
       const [countText, setCountText] = useState(String(settings.foldCount));
@@ -772,6 +830,7 @@ window.__ModuleLoader__.load({
             { style: { fontSize: 12.5, color: MUTED, lineHeight: 1.6 } },
             '这些设置只影响你自己的浏览器，不会影响其他成员。',
           ),
+          h(UpdateBadge, null),
         ),
 
         h(

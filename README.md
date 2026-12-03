@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.2.2-blue)
+![version](https://img.shields.io/badge/version-1.3.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 
@@ -11,6 +11,8 @@
 ![悬停会话行出现垃圾桶按钮，点开确认弹窗](assets/demo-fold.gif)
 
 > DeepSeek Harness（DSH）插件，需要 DSH 0.2.0-rc.2 及以上（0.2.0-rc.2 → 0.2.3 全系列实测可用）。
+
+- **跳到最新**：折叠提示条上的按钮直接滚到对话末尾；**更新提示**：面板打开时比对 GitHub 最新 Release（失败静默）
 
 ## 它做什么
 
