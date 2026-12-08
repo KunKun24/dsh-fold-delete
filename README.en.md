@@ -14,6 +14,7 @@ Collapse older messages in long conversations, and permanently delete sessions y
 > A DeepSeek Harness (DSH) plugin for DSH 0.2.0-rc.2 or newer (tested across 0.2.0-rc.2 → 0.2.3).
 
 - **Jump to latest**: a button on the fold chip scrolls to the end; **update badge** compares the latest GitHub Release when the panel opens (silent on failure)
+- **Auto tiers**: fold count adapts to conversation length, keeping 30 / 60 / 100 messages for long threads
 
 ## What it does
 

@@ -79,6 +79,7 @@ window.__ModuleLoader__.load({
       return {
         foldEnabled: value.foldEnabled !== false,
         foldCount: value.foldCount === undefined ? DEFAULT_COUNT : clampCount(value.foldCount),
+        autoTier: value.autoTier === true,
       };
     }
 
@@ -109,6 +110,14 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ *
      * shared plumbing
      * ------------------------------------------------------------------ */
+
+    /* 按对话长度分档：短对话不折、长对话多留几条，避免 20 条在千条会话里显得突兀。 */
+    function tierCount(total) {
+      if (total < 60) return Math.max(1, total);
+      if (total < 200) return 30;
+      if (total < 600) return 60;
+      return 100;
+    }
 
     const STYLE_ID = 'dsh-fold-delete-style';
     const FOLD_ATTR = 'data-dsh-fold-delete';
@@ -201,7 +210,8 @@ window.__ModuleLoader__.load({
         const countable = rows.filter(isMessageRow);
         if (countable.length > messageTotal) messageTotal = countable.length;
 
-        const budget = settings.foldCount + revealed;
+        const base = settings.autoTier ? tierCount(countable.length) : settings.foldCount;
+        const budget = base + revealed;
         let boundary = -1;
         if (settings.foldEnabled && countable.length > budget) {
           const anchor = countable[countable.length - budget];
@@ -283,7 +293,8 @@ window.__ModuleLoader__.load({
       el.appendChild(text);
 
       if (hidden > 0) {
-        const batch = Math.max(1, settings.foldCount);
+        const base = settings.autoTier ? tierCount(messageTotal) : settings.foldCount;
+        const batch = Math.max(1, base);
         el.appendChild(
           pillButton('展开 ' + batch + ' 条', '再多显示 ' + batch + ' 条更早的消息', () => {
             revealed += settings.foldCount;
@@ -929,6 +940,25 @@ window.__ModuleLoader__.load({
               },
             }),
             h('span', { style: { fontSize: 13, color: MUTED } }, '条消息（5–200）'),
+          ),
+          h(
+            'div',
+            { style: { marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+            h(
+              'div',
+              { style: { flex: 1, minWidth: 220 } },
+              h('div', { style: { fontSize: 13 } }, '按对话长度自动定条数'),
+              h(
+                'div',
+                { style: { fontSize: 12, color: MUTED, marginTop: 2, lineHeight: 1.5 } },
+                '短对话（<60 条）全部显示，长对话保留 30 / 60 / 100 条；关掉则用上面填的固定值。',
+              ),
+            ),
+            h(Switch, {
+              checked: view.autoTier,
+              ariaLabel: '按对话长度自动定条数',
+              onChange: (value) => updateSettings({ autoTier: value }),
+            }),
           ),
           h(
             'div',
