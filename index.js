@@ -227,6 +227,60 @@ async function deleteSession(ctx, id) {
   return { removed, bytes, live: wasLive };
 }
 
+
+/* ------------------------- 批量清理 ------------------------- */
+
+/** 递归扫描 sessions 根下形如 session-<id> / <id> 的会话目录，返回 id / 目录 / 最后写入时间 / 体积。 */
+function scanSessionDirs(root, depth = 0, out = []) {
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith('.')) continue;
+    const full = path.join(root, e.name);
+    if (/^(session-)?[0-9a-fA-F-]{8,}$/.test(e.name)) {
+      let mtime = 0;
+      let bytes = 0;
+      const walk = (dir) => {
+        let list;
+        try {
+          list = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const f of list) {
+          const q = path.join(dir, f.name);
+          if (f.isDirectory()) walk(q);
+          else {
+            try {
+              const st = fs.statSync(q);
+              bytes += st.size;
+              if (st.mtimeMs > mtime) mtime = st.mtimeMs;
+            } catch {}
+          }
+        }
+      };
+      walk(full);
+      out.push({ id: e.name.replace(/^session-/, ''), dir: full, mtime, bytes });
+    } else if (depth < 3) {
+      scanSessionDirs(full, depth + 1, out);
+    }
+  }
+  return out;
+}
+
+function isLiveSession(ctx, id) {
+  try {
+    const sessions = ctx.get('sessions');
+    return Boolean(sessions && typeof sessions.get === 'function' && sessions.get(id));
+  } catch {
+    return false;
+  }
+}
+
 function pruneEmptyParents(dir) {
   let parent = path.dirname(dir);
   const root = path.join(home(), 'sessions');
@@ -285,6 +339,56 @@ export function apply(ctx) {
         } catch (err) {
           return json({ ok: false, error: String(err && err.message ? err.message : err) }, 500);
         }
+      },
+    }),
+  );
+
+  ctx.effect(() =>
+    ctx.connection.fetch.register({
+      path: '/api/fold-delete/purge',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch {}
+        const days = Number(body.days);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+          return json({ ok: false, error: '天数需要是 1–3650 之间的整数' }, 400);
+        }
+        const now = Date.now();
+        const cutoff = days * 86400000;
+        const all = scanSessionDirs(path.join(home(), 'sessions'));
+        const candidates = all.filter((s) => now - s.mtime > cutoff);
+        const totalBytes = candidates.reduce((sum, s) => sum + s.bytes, 0);
+        if (body.dryRun !== false) {
+          return json({
+            ok: true,
+            total: candidates.length,
+            bytes: totalBytes,
+            items: candidates.slice(0, 200).map((s) => ({
+              id: s.id,
+              ageDays: Math.floor((now - s.mtime) / 86400000),
+              bytes: s.bytes,
+              live: isLiveSession(ctx, s.id),
+            })),
+          });
+        }
+        if (body.confirm !== true) return json({ ok: false, error: '需要二次确认' }, 400);
+        let removed = 0;
+        let bytes = 0;
+        let failed = 0;
+        for (const s of candidates) {
+          try {
+            const result = await deleteSession(ctx, s.id);
+            removed += result.removed;
+            bytes += result.bytes;
+          } catch {
+            failed += 1;
+          }
+        }
+        return json({ ok: true, count: candidates.length, removed, bytes, failed });
       },
     }),
   );

@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.3.0-blue)
+![version](https://img.shields.io/badge/version-1.4.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-fold-delete.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -37,6 +37,11 @@
 - 新版 DSH（0.2.3+）：鼠标移到侧边栏会话行上，行尾出现垃圾桶按钮
 - 旧版 DSH（0.2.0–0.2.2）：会话右键菜单 →「删除会话」
 - 弹窗二次确认（勾选「我已了解」才能点确认），删除不可恢复
+
+**批量清理**
+
+- 设置页「批量清理」：扫描本机上超过 N 天没有动过的会话（默认 30 天，1–3650 可调）
+- 先显示数量与占用体积，列表里标出仍在运行的会话，确认后一次性删除；正在用的会话不会被选中
 
 删除会依次停掉运行中的 agent、flush 缓冲消息、把会话从内存 store 摘掉并广播 `api-session/removed`、删除会话目录与投影缓存、从 `workspace.json` 的归档/置顶/工作区列表里摘掉 —— 所以刷新后不会再冒出来。
 

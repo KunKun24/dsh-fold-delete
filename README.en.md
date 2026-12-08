@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.3.0-blue)
+![version](https://img.shields.io/badge/version-1.4.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-fold-delete.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -37,6 +37,11 @@ Two everyday annoyances of long-running chats:
 - DSH 0.2.3+: hover a session row, a trash icon appears at the end of the row
 - DSH 0.2.0–0.2.2: the session context menu → "Delete session"
 - Confirmation dialog with an "I understand" checkbox; deletion cannot be undone
+
+**Batch cleanup**
+
+- Settings → "Batch cleanup": scans local sessions untouched for more than N days (default 30, 1–3650)
+- Shows the count and total size first, marks sessions that are still running, then deletes them in one go after confirmation; the session you are using is never selected
 
 Deletion stops the running agent, flushes buffered messages, detaches the session from the in-memory store and broadcasts `api-session/removed`, removes the session directory and its projection cache, and cleans `workspace.json` — so it does not come back after a refresh.
 

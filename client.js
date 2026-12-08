@@ -690,6 +690,24 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function fmtBytes(bytes) {
+      const n = Number(bytes) || 0;
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+      return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+    }
+
+    const smallButton = {
+      fontSize: 12.5,
+      padding: '5px 12px',
+      borderRadius: 8,
+      border: '1px solid ' + LINE,
+      background: 'transparent',
+      color: 'inherit',
+      cursor: 'pointer',
+    };
+
     function Row({ title, desc, checked, onChange, children }) {
       return h(
         'div',
@@ -776,6 +794,10 @@ window.__ModuleLoader__.load({
       const [view, setView] = useState(() => Object.assign({}, settings));
       const [countText, setCountText] = useState(String(settings.foldCount));
       const [notice, setNotice] = useState('');
+      const [purgeDays, setPurgeDays] = useState(30);
+      const [purgeInfo, setPurgeInfo] = useState(null);
+      const [purgeBusy, setPurgeBusy] = useState(false);
+      const [purgeMsg, setPurgeMsg] = useState('');
       const timer = useRef(null);
 
       useEffect(() => {
@@ -816,6 +838,47 @@ window.__ModuleLoader__.load({
           flash('已保存：折叠 ' + next + ' 条');
         }
       }, [countText, flash]);
+
+      const callPurge = useCallback(async (payload) => {
+        const r = await fetch('/api/fold-delete/purge', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || '请求失败');
+        return d;
+      }, []);
+
+      const scanPurge = useCallback(async () => {
+        setPurgeBusy(true);
+        setPurgeMsg('');
+        try {
+          const d = await callPurge({ days: purgeDays, dryRun: true });
+          setPurgeInfo(d);
+        } catch (e) {
+          setPurgeInfo(null);
+          setPurgeMsg(String(e && e.message ? e.message : e));
+        }
+        setPurgeBusy(false);
+      }, [callPurge, purgeDays]);
+
+      const runPurge = useCallback(async () => {
+        if (!purgeInfo || purgeInfo.total === 0) return;
+        setPurgeBusy(true);
+        try {
+          const d = await callPurge({ days: purgeDays, dryRun: false, confirm: true });
+          setPurgeInfo(null);
+          setPurgeMsg(
+            '已删除 ' + d.count + ' 个会话（' + fmtBytes(d.bytes) + '）' +
+              (d.failed ? '，失败 ' + d.failed + ' 个' : ''),
+          );
+        } catch (e) {
+          setPurgeMsg(String(e && e.message ? e.message : e));
+        }
+        setPurgeBusy(false);
+      }, [callPurge, purgeDays, purgeInfo]);
 
       return h(
         'div',
@@ -872,6 +935,101 @@ window.__ModuleLoader__.load({
             { style: { marginTop: 10, fontSize: 12, color: MUTED, lineHeight: 1.6 } },
             '折叠后，对话顶部会出现一个浮动的「展开」按钮，点一次多显示一批；也可以点「全部展开」。',
           ),
+        ),
+
+        h(
+          'div',
+          {
+            style: {
+              border: '1px solid ' + LINE,
+              borderRadius: 12,
+              padding: '14px 16px',
+              marginBottom: 12,
+            },
+          },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+            h(
+              'div',
+              { style: { flex: 1, minWidth: 220 } },
+              h('div', { style: { fontSize: 14, fontWeight: 500 } }, '批量清理'),
+              h(
+                'div',
+                { style: { fontSize: 12, color: MUTED, marginTop: 3, lineHeight: 1.5 } },
+                '扫描本机上「超过 N 天没有动过」的会话，确认后一次性删除；正在使用的会话不会被选中。删除不可恢复。',
+              ),
+            ),
+            h('input', {
+              type: 'number',
+              min: 1,
+              max: 3650,
+              step: 1,
+              inputMode: 'numeric',
+              value: purgeDays,
+              'aria-label': '清理天数',
+              style: Object.assign({}, inputStyle, { width: 84 }),
+              onChange: (event) => {
+                const next = Math.max(1, Math.min(3650, Number(event.target.value) || 30));
+                setPurgeDays(next);
+                setPurgeInfo(null);
+              },
+            }),
+            h('span', { style: { fontSize: 12, color: MUTED } }, '天前'),
+            h(
+              'button',
+              {
+                type: 'button',
+                disabled: purgeBusy,
+                onClick: scanPurge,
+                style: smallButton,
+              },
+              purgeBusy ? '扫描中…' : '扫描',
+            ),
+          ),
+          purgeInfo
+            ? h(
+                'div',
+                { style: { marginTop: 10, fontSize: 12.5, color: MUTED, lineHeight: 1.7 } },
+                purgeInfo.total === 0
+                  ? '没有符合条件的会话（' + purgeDays + ' 天内动过的都保留）。'
+                  : '找到 ' + purgeInfo.total + ' 个会话，共 ' + fmtBytes(purgeInfo.bytes) + '：' +
+                    purgeInfo.items
+                      .slice(0, 5)
+                      .map((it) => it.id.slice(0, 8) + '（' + it.ageDays + ' 天' + (it.live ? '，运行中' : '') + '）')
+                      .join('、') +
+                    (purgeInfo.total > 5 ? ' 等' : ''),
+                purgeInfo.total > 0
+                  ? h(
+                      'div',
+                      { style: { marginTop: 8, display: 'flex', gap: 8 } },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          disabled: purgeBusy,
+                          onClick: runPurge,
+                          style: Object.assign({}, smallButton, {
+                            borderColor: 'rgba(207,34,46,.4)',
+                            color: '#c92a2a',
+                          }),
+                        },
+                        purgeBusy ? '删除中…' : '确认删除这 ' + purgeInfo.total + ' 个',
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          onClick: () => setPurgeInfo(null),
+                          style: smallButton,
+                        },
+                        '取消',
+                      ),
+                    )
+                  : null,
+              )
+            : null,
+          purgeMsg ? h('div', { style: { marginTop: 8, fontSize: 12, color: MUTED } }, purgeMsg) : null,
         ),
 
         h(
