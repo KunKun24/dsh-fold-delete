@@ -36,7 +36,26 @@ function findSessionDirs(root, id, out = []) {
   return out;
 }
 
-function dropFromWorkspace(id) {
+async function dropFromWorkspace(ctx, id) {
+  // DSH 0.3.0：workspace.json 由 workspaceRegistry 这个 storage domain 持有，
+  // 直接改文件会被内存状态回写覆盖——必须走它的 detachSession（以及归档/置顶集合）。
+  const reg = ctx && typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : undefined;
+  if (reg && typeof reg.list === 'function') {
+    try {
+      for (const ws of reg.list()) {
+        if (ws && typeof ws.detachSession === 'function') {
+          try { await ws.detachSession(id); } catch {}
+        }
+      }
+      if (Array.isArray(reg.archivedSessionIds) && reg.archivedSessionIds.includes(id) && typeof reg.unarchiveSession === 'function') {
+        try { await reg.unarchiveSession(id); } catch {}
+      }
+      if (Array.isArray(reg.pinnedSessionIds) && reg.pinnedSessionIds.includes(id) && typeof reg.unpinSession === 'function') {
+        try { await reg.unpinSession(id); } catch {}
+      }
+    } catch {}
+  }
+  // 0.2.x 以及 registry 不可用时的兜底：直接改 storage 文件
   const file = path.join(home(), 'storages', 'workspace.json');
   let doc;
   try {
@@ -80,9 +99,19 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function liveEntryOf(sessions, id) {
   try {
     const store = sessions && sessions.store;
-    if (!store || typeof store.get !== 'function') return null;
-    const entry = store.get(id);
-    if (entry && typeof entry.detach === 'function') return entry;
+    if (store && typeof store.get === 'function') {
+      const entry = store.get(id);
+      if (entry && typeof entry.detach === 'function') return entry;
+    }
+  } catch {}
+  // DSH 0.3.0：SessionStore 不再暴露 store 表，但 liveEntryFor(session) 仍返回
+  // 带 detach 闭包的条目（内部走 detachEntered → store.delete + session/disposed）。
+  try {
+    const session = sessions && typeof sessions.get === 'function' ? sessions.get(id) : undefined;
+    if (session && typeof sessions.liveEntryFor === 'function') {
+      const entry = sessions.liveEntryFor(session);
+      if (entry && typeof entry.detach === 'function') return entry;
+    }
   } catch {}
   return null;
 }
@@ -198,19 +227,27 @@ async function deleteSession(ctx, id) {
   }
 
   // 3. 删除投影缓存
-  for (const candidate of ids) {
-    const cache = path.join(home(), 'storages', 'session_projcache', 'sessions', candidate + '.json');
-    try {
-      if (fs.existsSync(cache)) {
-        bytes += fs.statSync(cache).size;
-        fs.rmSync(cache, { force: true });
-        removed += 1;
-      }
-    } catch {}
+  //    0.3.0 的 sessionProjectionCache 在会话 dispose 后还会异步写一次 checkpoint，
+  //    所以 live 会话删完之后隔一会儿再补删两刀，免得刷新后列表里又冒出这个 id。
+  const dropCache = () => {
+    for (const candidate of ids) {
+      const cache = path.join(home(), 'storages', 'session_projcache', 'sessions', candidate + '.json');
+      try {
+        if (fs.existsSync(cache)) {
+          bytes += fs.statSync(cache).size;
+          fs.rmSync(cache, { force: true });
+          removed += 1;
+        }
+      } catch {}
+    }
+  };
+  dropCache();
+  if (wasLive) {
+    sleep(700).then(() => { dropCache(); return sleep(1800); }).then(dropCache).catch(() => {});
   }
 
   // 4. 从工作区引用中移除
-  for (const candidate of ids) dropFromWorkspace(candidate);
+  for (const candidate of ids) await dropFromWorkspace(ctx, candidate);
 
   // 5. 通知前端列表刷新
   //    detach 已经派发过 session/disposed，新的 host 会自己广播 api-session/removed；

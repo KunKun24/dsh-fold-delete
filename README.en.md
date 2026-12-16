@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.4.0-blue)
+![version](https://img.shields.io/badge/version-1.5.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-fold-delete.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -11,7 +11,7 @@ Collapse older messages in long conversations, and permanently delete sessions y
 
 ![Hover a session row to reveal the delete button, then the confirmation dialog](assets/demo-fold.gif)
 
-> A DeepSeek Harness (DSH) plugin for DSH 0.2.0-rc.2 or newer (tested across 0.2.0-rc.2 → 0.2.3).
+> A DeepSeek Harness (DSH) plugin for DSH 0.2.0-rc.2 or newer (tested across 0.2.0-rc.2 → 0.3.0).
 
 - **Jump to latest**: a button on the fold chip scrolls to the end; **update badge** compares the latest GitHub Release when the panel opens (silent on failure)
 - **Auto tiers**: fold count adapts to conversation length, keeping 30 / 60 / 100 messages for long threads
